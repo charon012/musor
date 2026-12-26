@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вывоз мусора: рейсы и топливо</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f4f1;color:#1f2a24;font:17px/1.4 system-ui,-apple-system,Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:24px;margin:0 0 16px}
+h2{font-size:18px;margin:0 0 10px}
+section{background:#fff;border:1px solid #d9ddd6;border-radius:12px;padding:16px;margin-bottom:14px}
+label{display:block;margin-bottom:12px}
+label:last-of-type{margin-bottom:0}
+input{display:block;width:100%;margin-top:4px;padding:12px;font-size:18px;color:inherit;background:#fff;border:1px solid #a9b2aa;border-radius:8px}
+input:focus,button:focus-visible{outline:3px solid #8fc3a5;outline-offset:1px}
+input.bad{border:2px solid #b3261e}
+button{width:100%;min-height:48px;font-size:17px;border-radius:10px;border:1px solid #1f6b45;background:#fff;color:#1f6b45}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.head h2{margin:0}
+.del{width:auto;min-height:44px;padding:0 12px;border:0;color:#8c2f28}
+.sub{margin:12px 0 0;color:#465249}
+#out{margin-top:14px}
+#out p{display:flex;justify-content:space-between;gap:12px;margin:0;padding:8px 0;border-bottom:1px solid #e6e9e4}
+#out b{text-align:right;white-space:nowrap}
+#msg{font-weight:600;margin:14px 0 0}
+.no{color:#a3261e}.ok{color:#1f6b45}
+</style>
+</head>
+<body>
+<main>
+<h1>Вывоз мусора</h1>
+<section>
+<label>Сколько кубов влезает в камаз<input id="kamaz" inputmode="decimal"></label>
+<label>Расход, литров на 100 км<input id="endu" inputmode="decimal"></label>
+<label>Цена литра, руб<input id="price" inputmode="decimal"></label>
+<label>Бюджет на топливо, руб (можно не заполнять)<input id="money" inputmode="decimal"></label>
+</section>
+<div id="sites"></div>
+<button id="add" type="button">Добавить участок</button>
+<section id="out" aria-live="polite"></section>
+</main>
+<script>
+var $ = function (id) { return document.getElementById(id); };
+var box = $("sites");
+
+// Пусто -> null, непонятный ввод -> NaN. Запятая и пробелы допускаются.
+function num(el) {
+  var s = el.value.replace(/\s/g, "").replace(",", ".");
+  var v = s === "" ? null : (/^\d*\.?\d+$|^\d+\.$/.test(s) ? parseFloat(s) : NaN);
+  el.className = v !== null && isNaN(v) ? "bad" : "";
+  return v;
+}
+function fmt(x, d) {
+  return x.toLocaleString("ru-RU", { minimumFractionDigits: 0, maximumFractionDigits: d });
+}
+function line(name, val) { return "<p><span>" + name + "</span><b>" + val + "</b></p>"; }
+
+function addSite() {
+  var s = document.createElement("section");
+  s.innerHTML = '<div class="head"><h2></h2><button class="del" type="button">Убрать</button></div>' +
+    '<label>Сколько кубов мусора<input class="cube" inputmode="decimal"></label>' +
+    '<label>Километров до полигона<input class="km" inputmode="decimal"></label><p class="sub"></p>';
+  s.cubeEl = s.querySelector(".cube");
+  s.kmEl = s.querySelector(".km");
+  s.querySelector(".del").onclick = function () { box.removeChild(s); calc(); };
+  box.appendChild(s);
+  calc();
+}
+
+function calc() {
+  var kamaz = num($("kamaz")), endu = num($("endu")), price = num($("price")), money = num($("money"));
+  var kmtot = 0, record = 0, tripsAll = 0, ready = kamaz > 0 && endu !== null && price !== null;
+  var list = box.children;
+  for (var i = 0; i < list.length; i++) {
+    var s = list[i], cube = num(s.cubeEl), km = num(s.kmEl);
+    s.querySelector("h2").textContent = "Участок " + (i + 1);
+    s.querySelector(".del").hidden = list.length === 1;
+    var sub = s.querySelector(".sub");
+    if (!(kamaz > 0) || cube === null || km === null || isNaN(cube) || isNaN(km)) {
+      sub.textContent = ""; ready = false; continue;
+    }
+    var trips = Math.ceil(cube / kamaz);
+    var distance = 2 * trips * km;
+    tripsAll += trips;
+    kmtot += distance;
+    if (cube > record) record = cube;
+    sub.textContent = "Рейсов: " + trips + ", проедет " + fmt(distance, 1) + " км";
+  }
+  if (!ready || isNaN(endu) || isNaN(price)) {
+    $("out").innerHTML = "Заполните поля, и здесь появится расчёт.";
+    return;
+  }
+  var fuel = kmtot / 100 * endu, cost = fuel * price;
+  var h = "<h2>Итого</h2>" + line("Рейсов", tripsAll) + line("Пробег туда и обратно", fmt(kmtot, 1) + " км") +
+    line("Топливо", fmt(fuel, 1) + " л") + line("Затраты на топливо", fmt(cost, 2) + " руб");
+  if (list.length > 1) h += line("Самый большой участок", fmt(record, 1) + " кубов");
+  if (money !== null && !isNaN(money)) {
+    h += money >= cost ? '<p id="msg" class="ok">Бюджета хватает</p>'
+      : '<p id="msg" class="no">Не хватает ' + fmt(cost - money, 2) + " руб</p>";
+  }
+  $("out").innerHTML = h;
+}
+document.addEventListener("input", calc);
+$("add").onclick = addSite;
+addSite();
+</script>
+</body>
+</html>
